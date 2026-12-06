@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>AR szelvény – mérnöki adatok a kamerán</title>
+<style>
+  :root { --acc:#ffb300; --bg:rgba(15,18,24,.86); --fg:#f2f4f7; --mut:#9aa3ae; --cp:#e040fb; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#000; color:var(--fg);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  #cam { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; z-index:0; background:#111; }
+  #gl  { position:fixed; inset:0; width:100%; height:100%; z-index:1; touch-action:none; display:block; }
+  .hidden { display:none !important; }
+  button, select { font:inherit; color:inherit; border:0; border-radius:12px; cursor:pointer; }
+
+  /* Kezdőképernyő */
+  #start { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:16px; padding:24px; text-align:center; overflow:auto;
+    background:radial-gradient(circle at 50% 30%, #1f2a38 0%, #07090c 75%); }
+  #start h1 { margin:0; font-size:1.5rem; }
+  #start p { margin:0; color:var(--mut); max-width:430px; line-height:1.4; font-size:.95rem; }
+  #btnStart { background:var(--acc); color:#111; font-weight:800; font-size:1.35rem; padding:20px 38px;
+    border-radius:18px; box-shadow:0 8px 30px rgba(255,179,0,.35); min-width:240px; }
+  #btnStart:disabled { opacity:.6; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .btn2 { background:rgba(255,255,255,.12); padding:11px 16px; font-size:.95rem; }
+  select.btn2 { appearance:none; -webkit-appearance:none; max-width:92vw; }
+  select.btn2 option { color:#111; }
+  #xmlName { font-size:.85rem; color:var(--mut); }
+  #secWarn { color:#ff8a80; font-size:.9rem; max-width:420px; }
+
+  /* HUD */
+  #hud { position:fixed; z-index:5; left:0; right:0; top:0; padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;
+    display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+  #status { align-self:flex-start; background:var(--bg); padding:7px 11px; border-radius:10px; font-size:.78rem;
+    line-height:1.4; max-width:100%; }
+  #status b { color:var(--acc); }
+  #status .ok { color:#69f0ae; } #status .warn { color:#ffd54f; } #status .cp { color:var(--cp); }
+  #toolbar { position:fixed; z-index:8; left:0; right:0; bottom:0; display:flex; gap:6px; justify-content:center; flex-wrap:wrap;
+    padding:8px 8px calc(env(safe-area-inset-bottom) + 8px); }
+  #toolbar button { background:var(--bg); padding:11px 11px; font-size:.86rem; font-weight:600; white-space:nowrap; }
+  #toolbar button.on { background:var(--acc); color:#111; }
+
+  /* Alsó panelek */
+  .sheet { position:fixed; z-index:6; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 62px); max-height:52vh; overflow:auto;
+    background:var(--bg); border-radius:16px; padding:12px 14px 14px;
+    backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+  #reg { max-height:36vh; }
+  .sheet h3 { margin:2px 0 8px; font-size:1rem; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .sheet .hint { font-size:.82rem; color:var(--mut); line-height:1.4; margin:4px 0 10px; }
+  .crow { margin:8px 0 12px; }
+  .crow label { display:flex; justify-content:space-between; font-size:.82rem; color:var(--mut); margin-bottom:4px; gap:8px; }
+  .crow label span { color:var(--fg); font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .cctl { display:flex; gap:8px; align-items:center; }
+  .cctl button { background:rgba(255,255,255,.14); width:42px; height:38px; font-size:1.2rem; font-weight:700; flex:none; }
+  .cctl input[type=range] { flex:1; accent-color:var(--acc); height:30px; min-width:0; }
+  .cbtns { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+  .cbtns button { background:rgba(255,255,255,.14); padding:10px 12px; font-size:.86rem; }
+  .cbtns button.on { background:var(--acc); color:#111; }
+  .cplist { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 10px; }
+  .cplist button { background:rgba(255,255,255,.12); padding:9px 12px; font-size:.86rem; border:2px solid transparent; }
+  .cplist button.sel { border-color:var(--cp); background:rgba(224,64,251,.25); }
+  .cplist button small { color:var(--mut); }
+  #regResult { font-size:.84rem; line-height:1.45; background:rgba(255,255,255,.06); border-radius:10px; padding:8px 10px; margin-top:8px; }
+  #regResult:empty { display:none; }
+
+  /* Info kártya és értesítés */
+  #info { position:fixed; z-index:7; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 84px);
+    background:var(--bg); border-left:5px solid var(--acc); border-radius:12px; padding:12px 14px; font-size:.9rem; }
+  #info h4 { margin:0 0 6px; font-size:1.05rem; padding-right:30px; }
+  #info table { border-collapse:collapse; width:100%; }
+  #info td { padding:3px 0; vertical-align:top; }
+  #info td:first-child { color:var(--mut); padding-right:12px; white-space:nowrap; }
+  #info .x { position:absolute; right:8px; top:6px; background:none; font-size:1.3rem; padding:4px 8px; }
+  #toast { position:fixed; z-index:20; left:50%; bottom:calc(env(safe-area-inset-bottom) + 90px); transform:translateX(-50%);
+    background:rgba(0,0,0,.88); padding:10px 16px; border-radius:10px; font-size:.9rem; max-width:90vw; text-align:center;
+    transition:opacity .3s; opacity:0; pointer-events:none; }
+  #toast.show { opacity:1; }
+  #reticle { position:fixed; z-index:2; left:50%; top:50%; width:26px; height:26px; margin:-13px 0 0 -13px; pointer-events:none; }
+  #reticle::before, #reticle::after { content:""; position:absolute; background:rgba(255,255,255,.85); }
+  #reticle::before { left:12px; top:0; width:2px; height:26px; } #reticle::after { top:12px; left:0; height:2px; width:26px; }
+  #reticle.cp::before, #reticle.cp::after { background:var(--cp); }
+</style>
+</head>
+<body>
+
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="gl"></canvas>
+<div id="reticle" class="hidden"></div>
+
+<!-- Kezdőképernyő -->
+<div id="start">
+  <h1>AR szelvény</h1>
+  <p>Mérnöki adatok (útfelület, átereszcső, szelvény, átmérő, lejtés, anyag) az élő kameraképen, XML fájlból. Koordinátás (EOV / WGS84) nyomvonal esetén GPS + iránytű helyezi el, ismert pontokra illesztéssel pontosítható.</p>
+  <button id="btnStart">▶ AR indítása</button>
+  <div class="row">
+    <select class="btn2" id="sampleSel">
+      <option value="sampleRel">Minta 1: relatív (bárhol kipróbálható)</option>
+      <option value="sampleEov">Minta 2: EOV koordinátás (GPS + iránytű)</option>
+    </select>
+  </div>
+  <div class="row">
+    <button class="btn2" id="btnLoad1">📂 Saját XML betöltése</button>
+    <button class="btn2" id="btnSample">⬇ Kiválasztott minta mentése</button>
+  </div>
+  <div id="xmlName"></div>
+  <div id="secWarn" class="hidden">⚠ Az oldal nem HTTPS-en fut, ezért a böngésző nem engedi a kamerát, a GPS-t és a szenzorokat. Nyisd meg https:// címről (vagy localhostról).</div>
+  <p style="font-size:.8rem">Relatív módban: állj a megadott szelvénynél, és indításkor nézz a szelvényezés irányába. Koordinátás módban a GPS és az iránytű adja a helyzetet, az „📌 Illesztés” gombbal ismert pontokra (alappont, házsarok) pontosíthatsz.</p>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden"><div id="status"></div></div>
+<div id="toolbar" class="hidden">
+  <button id="btnCalib">⚙ Igazítás</button>
+  <button id="btnReg">📌 Illesztés</button>
+  <button id="btnZero">🎯 Előre</button>
+  <button id="btnLoad2">📂 XML</button>
+</div>
+
+<!-- Igazítás -->
+<div id="calib" class="sheet hidden">
+  <h3>Igazítás / kalibrálás <button class="btn2" data-close="calib" style="padding:6px 12px">✕</button></h3>
+  <div class="cbtns" id="modeBtns">
+    <button id="btnGps">📍 GPS</button>
+    <button id="btnCompass">🧭 Iránytű</button>
+    <button id="btnDemo">🧪 Teszt: nyomvonal a helyemre</button>
+  </div>
+  <div id="calibRows"></div>
+  <div class="cbtns">
+    <button id="btnZero2">🎯 Előre = ahova nézek</button>
+    <button id="btnFlip">↻ Irány megfordítása (180°)</button>
+    <button id="btnReset">⟲ Alaphelyzet</button>
+  </div>
+</div>
+
+<!-- Illesztés ismert pontokra -->
+<div id="reg" class="sheet hidden">
+  <h3>Illesztés ismert pontokra <button class="btn2" data-close="reg" style="padding:6px 12px">✕</button></h3>
+  <div class="hint">Válaszd ki a pontot, majd koppints rá a valóságban a kameraképen (vagy célozd meg a célkereszttel). Állj egy helyben. 1 pont: irány, 2 pont: irány + hely, 3+ pont: a legpontosabb.</div>
+  <div class="cplist" id="cpList"></div>
+  <div class="cbtns">
+    <button id="btnAim">🎯 Rögzítés a célkereszttel</button>
+    <button id="btnUndo">↺ Utolsó törlése</button>
+    <button id="btnRegClear">✕ Illesztés törlése</button>
+  </div>
+  <div id="regResult"></div>
+</div>
+
+<div id="info" class="hidden"></div>
+<div id="toast"></div>
+<input type="file" id="file" accept=".xml,text/xml,application/xml" class="hidden">
+
+<!-- ======================= 1. MINTA: RELATÍV ======================= -->
+<script id="sampleRel" type="text/xml">
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AR szelvény – adatformátum (relatív változat, koordináták nélkül)
+  Mértékegységek: hossz [m], átmérő [mm], lejtés [%], szög [fok].
+  Szelvény: "1+240" vagy "1240" (méterben). oldal: a tengelytől, + = jobbra (a szelvényezés irányába nézve).
+  Az attribútumok gyermekelemként is megadhatók, pl. <Atereszcso><szelveny>1+240</szelveny></Atereszcso>.
+-->
+<ARProjekt nev="Minta 1 – relatív, 8412 j. út átereszek">
+  <!-- Ahol állsz a terepen (az Igazítás panelen bármikor átállítható) -->
+  <Allaspont szelveny="1+215" oldal="-5.0" magassag="1.5"/>
+
+  <Ut nev="8412 j. út" kezdoSzelveny="1+200" vegSzelveny="1+330" szelesseg="6.5"
+      lejtes="1.2" keresztEses="2.5" burkolat="aszfalt (AC 11)" jelolesKoz="20"/>
+
+  <!-- melyseg = takarás az útfelülettől a cső tetejéig; ferdeseg = eltérés a merőlegestől -->
+  <Atereszcso azonosito="Á-1" szelveny="1+240" atmero="600" hossz="10" lejtes="2.0"
+      anyag="beton (Vb)" melyseg="0.9" ferdeseg="0" folyasirany="jobbra"/>
+  <Atereszcso azonosito="Á-2" szelveny="1+285" atmero="1000" hossz="13" lejtes="1.5"
+      anyag="hullámosított acél" melyseg="1.3" ferdeseg="15" folyasirany="balra"/>
+
+  <Pont nev="Árok kezdete" szelveny="1+260" oldal="5.0" magassag="0" szin="#00c8ff" leiras="Burkolt árok, 0.5 m mély"/>
+  <Pont nev="Közvilágítási oszlop" szelveny="1+300" oldal="-4.5" magassag="0" szin="#ff4081"/>
+
+  <!-- Illesztőpontok: a terepen is azonosítható, biztos pontok -->
+  <Alappont nev="AP-1 vasszeg" szelveny="1+235" oldal="-9.0" magassag="0"/>
+  <Alappont nev="Házsarok K-1" szelveny="1+262" oldal="12.0" magassag="0"/>
+</ARProjekt>
+</script>
+
+<!-- ======================= 2. MINTA: EOV KOORDINÁTÁS ======================= -->
+<script id="sampleEov" type="text/xml">
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AR szelvény – koordinátás változat. (A koordináták kitaláltak, csak a formátumot mutatják.)
+  koordinataRendszer="EOV": y = EOV Y (keleti, ~400 000–950 000), x = EOV X (északi, ~30 000–370 000), z = Balti magasság [m].
+  koordinataRendszer="WGS84": lat, lon [fok], h [m].
+  A <Nyomvonal> töréspontjai között egyenes szakaszokkal interpolál, ívekhez sűríts (pl. 5–10 m-enként).
+  Szelvényhez kötött elemek (szelveny + oldal) a nyomvonalra kerülnek; koordinátás elemek (y/x vagy lat/lon) közvetlenül.
+-->
+<ARProjekt nev="Minta 2 – EOV, 4612 j. út ív" koordinataRendszer="EOV">
+  <Nyomvonal>
+    <P szelveny="1+200" y="702480.00" x="215820.00" z="101.20"/>
+    <P szelveny="1+210" y="702488.66" x="215825.00" z="101.32"/>
+    <P szelveny="1+220" y="702497.32" x="215830.00" z="101.44"/>
+    <P szelveny="1+230" y="702505.98" x="215835.00" z="101.56"/>
+    <P szelveny="1+240" y="702514.64" x="215840.00" z="101.68"/>
+    <P szelveny="1+250" y="702523.40" x="215844.83" z="101.80"/>
+    <P szelveny="1+260" y="702532.34" x="215849.30" z="101.92"/>
+    <P szelveny="1+270" y="702541.46" x="215853.41" z="102.04"/>
+    <P szelveny="1+280" y="702550.73" x="215857.15" z="102.16"/>
+    <P szelveny="1+290" y="702560.15" x="215860.52" z="102.28"/>
+    <P szelveny="1+300" y="702569.69" x="215863.51" z="102.40"/>
+    <P szelveny="1+310" y="702579.34" x="215866.11" z="102.52"/>
+    <P szelveny="1+320" y="702589.09" x="215868.33" z="102.64"/>
+    <P szelveny="1+330" y="702598.92" x="215870.16" z="102.76"/>
+    <P szelveny="1+340" y="702608.82" x="215871.59" z="102.88"/>
+  </Nyomvonal>
+
+  <!-- GPS nélkül (vagy kikapcsolt GPS-szel) innen indul -->
+  <Allaspont szelveny="1+215" oldal="-5.0" magassag="1.5"/>
+
+  <Ut nev="4612 j. út" kezdoSzelveny="1+200" vegSzelveny="1+340" szelesseg="7.0"
+      keresztEses="2.5" burkolat="aszfalt (AC 11)" jelolesKoz="20"/>
+
+  <Atereszcso azonosito="Á-11" szelveny="1+245" atmero="800" hossz="12" lejtes="1.8"
+      anyag="beton (Vb)" melyseg="1.1" ferdeseg="0" folyasirany="jobbra"/>
+  <Atereszcso azonosito="Á-12" szelveny="1+305" atmero="600" hossz="11" lejtes="2.2"
+      anyag="PP bordás" melyseg="0.8" ferdeseg="10" folyasirany="balra"/>
+
+  <Pont nev="Víznyelő akna" y="702540.10" x="215857.90" z="101.98" szin="#00c8ff" leiras="Koordinátával megadott pont"/>
+
+  <!-- Illesztőpontok (ismert, a terepen azonosítható pontok) -->
+  <Alappont nev="AP-101 vasszeg" y="702505.81" x="215845.29" z="101.95"/>
+  <Alappont nev="Házsarok K-1" y="702543.44" x="215830.20" z="102.30"/>
+  <Alappont nev="Kerítésoszlop" y="702557.83" x="215843.79" z="102.55"/>
+</ARProjekt>
+</script>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================ Segédfüggvények ============================ */
+const $ = id => document.getElementById(id);
+const DEG = Math.PI / 180;
+const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
+const num = (v, d = 0) => { if (v == null || v === '') return d; const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : d; };
+const numOrNull = v => { const n = num(v, NaN); return Number.isFinite(n) ? n : null; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function parseChainage(v, d = 0) {
+  if (v == null || v === '') return d;
+  const s = String(v).trim().replace(',', '.');
+  const m = s.match(/^(-?\d+)\s*\+\s*(\d+(?:\.\d+)?)$/);
+  if (m) return parseInt(m[1], 10) * 1000 + parseFloat(m[2]);
+  return num(s, d);
+}
+function fmtCh(s) {
+  const neg = s < 0; s = Math.abs(s);
+  let km = Math.floor(s / 1000), m = s - km * 1000;
+  let ms = (Math.abs(m - Math.round(m)) < 0.05) ? String(Math.round(m)) : m.toFixed(1);
+  if (ms === '1000') { km++; ms = '0'; }
+  const [i, f] = ms.split('.');
+  return (neg ? '-' : '') + km + '+' + i.padStart(3, '0') + (f ? '.' + f : '');
+}
+let toastT;
+function toast(msg, ms = 2800) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+
+/* ============================ Koordináta-átváltás ============================ */
+// EOV (EPSG:23700: HD72, IUGG67 ellipszoid, ferdetengelyű Mercator) -> WGS84.
+// Vetület inverz: a PROJ "somerc" algoritmusa; dátum: EPSG:1678 háromparaméteres eltolás (~1 m pontosság).
+function eovToWgs84(Y, X) {
+  const a = 6378160, f = 1 / 298.247167427, es = 2 * f - f * f, e = Math.sqrt(es);
+  const phi0 = 47.14439372222222 * DEG, lam0 = 19.04857177777778 * DEG, k0 = 0.99993;
+  const FP = Math.PI / 4, hlf = e / 2, rone = 1 / (1 - es);
+  let cp = Math.cos(phi0); cp *= cp;
+  const c = Math.sqrt(1 + es * cp * cp * rone);
+  const sinp0 = Math.sin(phi0) / c, phip0 = Math.asin(sinp0), cosp0 = Math.cos(phip0);
+  const sp = e * Math.sin(phi0);
+  const K = Math.log(Math.tan(FP + .5 * phip0)) - c * (Math.log(Math.tan(FP + .5 * phi0)) - hlf * Math.log((1 + sp) / (1 - sp)));
+  const kR = k0 * Math.sqrt(1 - es) / (1 - sp * sp);
+  const x = (Y - 650000) / a, y = (X - 200000) / a;
+  const phipp = 2 * (Math.atan(Math.exp(y / kR)) - FP), lampp = x / kR, cpp = Math.cos(phipp);
+  let phip = Math.asin(cosp0 * Math.sin(phipp) + sinp0 * cpp * Math.cos(lampp));
+  const lamp = Math.asin(cpp * Math.sin(lampp) / Math.cos(phip));
+  const con = (K - Math.log(Math.tan(FP + .5 * phip))) / c;
+  for (let i = 0; i < 12; i++) {
+    const esp = e * Math.sin(phip);
+    const d = (con + Math.log(Math.tan(FP + .5 * phip)) - hlf * Math.log((1 + esp) / (1 - esp))) * (1 - esp * esp) * Math.cos(phip) * rone;
+    phip -= d; if (Math.abs(d) < 1e-12) break;
+  }
+  const lat = phip, lon = lam0 + lamp / c, h = 140;
+  const N = a / Math.sqrt(1 - es * Math.sin(lat) ** 2);
+  const Xc = (N + h) * Math.cos(lat) * Math.cos(lon) + 52.17, Yc = (N + h) * Math.cos(lat) * Math.sin(lon) - 71.82, Zc = (N * (1 - es) + h) * Math.sin(lat) - 14.9;
+  const A = 6378137, F = 1 / 298.257223563, E2 = 2 * F - F * F, p = Math.hypot(Xc, Yc);
+  let la = Math.atan2(Zc, p * (1 - E2));
+  for (let i = 0; i < 8; i++) { const Nn = A / Math.sqrt(1 - E2 * Math.sin(la) ** 2); const hh = p / Math.cos(la) - Nn; la = Math.atan2(Zc, p * (1 - E2 * Nn / (Nn + hh))); }
+  return { lat: la / DEG, lon: Math.atan2(Yc, Xc) / DEG };
+}
+// Helyi, érintősík-közeli derékszögű rendszer (E kelet, N észak, méter) egy origó körül
+function makeLocal(lat0, lon0) {
+  const A = 6378137, E2 = 0.00669437999014, s = Math.sin(lat0 * DEG);
+  const Rn = A / Math.sqrt(1 - E2 * s * s), Rm = A * (1 - E2) / Math.pow(1 - E2 * s * s, 1.5), cl = Math.cos(lat0 * DEG);
+  return { lat0, lon0, toENU: (lat, lon) => ({ E: (lon - lon0) * DEG * Rn * cl, N: (lat - lat0) * DEG * Rm }) };
+}
+
+/* ============================ XML beolvasás ============================ */
+const TAGS = {
+  stand:   ['allaspont', 'álláspont', 'standpoint', 'station'],
+  road:    ['ut', 'út', 'utszakasz', 'road'],
+  align:   ['nyomvonal', 'tengely', 'alignment', 'tengelyvonal'],
+  culvert: ['atereszcso', 'átereszcső', 'ateresz', 'áteresz', 'culvert', 'pipe', 'cso', 'cső'],
+  point:   ['pont', 'point', 'jel', 'marker'],
+  cp:      ['alappont', 'illesztopont', 'illesztőpont', 'controlpoint', 'kontrollpont'],
+};
+function attr(el, names, d = null) {
+  for (const n of names) {
+    for (const a of el.attributes) if (a.name.toLowerCase() === n.toLowerCase()) return a.value;
+    for (const c of el.children) if (c.localName.toLowerCase() === n.toLowerCase()) return c.textContent.trim();
+  }
+  return d;
+}
+// Koordináta kiolvasása: WGS84 (lat/lon) vagy EOV (y/x). Eredmény: {lat, lon, z, text} vagy null
+function readCoord(el, crs) {
+  const lat = numOrNull(attr(el, ['lat', 'latitude'])), lon = numOrNull(attr(el, ['lon', 'lng', 'longitude']));
+  const z = numOrNull(attr(el, ['z', 'h', 'elev', 'elevation']));
+  if (lat != null && lon != null) return { lat, lon, z, text: `${lat.toFixed(7)}, ${lon.toFixed(7)}` };
+  let Y = numOrNull(attr(el, ['y', 'eovY', 'eov_y'])), X = numOrNull(attr(el, ['x', 'eovX', 'eov_x']));
+  if (Y == null || X == null) return null;
+  if (crs === 'WGS84') return { lat: Y, lon: X, z, text: `${Y}, ${X}` }; // WGS84-ben y=lat, x=lon
+  if (X > Y) [X, Y] = [Y, X]; // felcserélt EOV Y/X javítása (Y mindig a nagyobb)
+  const g = eovToWgs84(Y, X);
+  return { lat: g.lat, lon: g.lon, z, text: `EOV Y=${Y.toFixed(2)} X=${X.toFixed(2)}` };
+}
+
+function parseXml(text) {
+  const doc = new DOMParser().parseFromString(text.trim(), 'application/xml');
+  const err = doc.getElementsByTagName('parsererror')[0];
+  if (err) throw new Error('Hibás XML: ' + err.textContent.split('\n')[0].slice(0, 140));
+  const all = [...doc.getElementsByTagName('*')];
+  const find = key => all.filter(e => TAGS[key].includes(e.localName.toLowerCase()));
+  const root = doc.documentElement;
+  const crs = (attr(root, ['koordinataRendszer', 'crs', 'vetulet', 'vetület'], 'EOV') || 'EOV').toUpperCase().includes('WGS') ? 'WGS84' : 'EOV';
+
+  const data = { name: attr(root, ['nev', 'név', 'name'], 'Névtelen projekt'), crs, hasCoords: false, local: null,
+    align: [], road: null, stand: null, culverts: [], points: [], cps: [] };
+
+  const r = find('road')[0];
+  const road = r ? {
+    name: attr(r, ['nev', 'név', 'name'], 'Út'),
+    s0: numOrNull(parseChainage(attr(r, ['kezdoSzelveny', 'kezdo', 'start']), NaN)),
+    s1: numOrNull(parseChainage(attr(r, ['vegSzelveny', 'veg', 'end']), NaN)),
+    width: num(attr(r, ['szelesseg', 'szélesség', 'width']), 6),
+    slope: num(attr(r, ['lejtes', 'lejtés', 'hosszEses', 'slope']), 0),
+    cross: num(attr(r, ['keresztEses', 'keresztesés', 'crossSlope']), 0),
+    surface: attr(r, ['burkolat', 'anyag', 'surface'], '–'),
+    step: Math.max(5, num(attr(r, ['jelolesKoz', 'jelolesköz', 'step']), 20)),
+  } : null;
+
+  // Koordinátás nyomvonal
+  const al = find('align')[0];
+  if (al) {
+    const verts = [...al.children].map(el => ({ el, c: readCoord(el, crs) })).filter(v => v.c);
+    if (verts.length >= 2) {
+      data.hasCoords = true;
+      const L = data.local = makeLocal(verts[0].c.lat, verts[0].c.lon);
+      let acc = road?.s0 ?? parseChainage(attr(al, ['kezdoSzelveny', 'kezdo']), 0), prev = null;
+      for (const v of verts) {
+        const p = L.toENU(v.c.lat, v.c.lon);
+        if (prev) acc += Math.hypot(p.E - prev.E, p.N - prev.N);
+        const sAttr = attr(v.el, ['szelveny', 'szelvény', 'chainage', 's']);
+        const s = sAttr != null ? parseChainage(sAttr) : acc;
+        data.align.push({ s, E: p.E, N: p.N, Z: v.c.z });
+        prev = p; acc = s;
+      }
+      data.align.sort((a, b) => a.s - b.s);
+    }
+  }
+  const slope = road?.slope ?? 0;
+  if (!data.hasCoords) {
+    // Koordináta nélkül: egyenes, "észak" felé mutató virtuális tengely (előre = szelvényezés iránya)
+    const ss = [...find('culvert'), ...find('point'), ...find('cp')].map(e => parseChainage(attr(e, ['szelveny', 'szelvény', 'chainage']), NaN)).filter(Number.isFinite);
+    const s0 = road?.s0 ?? (ss.length ? Math.min(...ss) - 20 : 0), s1 = road?.s1 ?? (ss.length ? Math.max(...ss) + 20 : s0 + 100);
+    const e1 = Math.max(s1, s0 + 10);
+    data.align = [{ s: s0, E: 0, N: 0, Z: 0 }, { s: e1, E: 0, N: e1 - s0, Z: (e1 - s0) * slope / 100 }];
+  } else {
+    // Hiányzó magasságok pótlása a hosszlejtésből
+    let lastZ = data.align.find(p => p.Z != null)?.Z ?? 0, lastS = data.align[0].s;
+    for (const p of data.align) { if (p.Z == null) p.Z = lastZ + (p.s - lastS) * slope / 100; lastZ = p.Z; lastS = p.s; }
+  }
+  const aS0 = data.align[0].s, aS1 = data.align[data.align.length - 1].s;
+  data.road = road ? { ...road } : { name: 'Út', width: 6, slope: 0, cross: 0, surface: '–', step: 20, virtual: true };
+  data.road.s0 = Math.max(aS0, data.road.s0 ?? aS0); data.road.s1 = Math.min(aS1, data.road.s1 ?? aS1);
+  if (data.road.s1 <= data.road.s0) { data.road.s0 = aS0; data.road.s1 = aS1; }
+
+  const geo = el => { // elem helye: koordinátával, vagy szelvény + oldal
+    const c = data.hasCoords ? readCoord(el, crs) : null;
+    const h = num(attr(el, ['magassag', 'magasság', 'height']), 0);
+    if (c) { const p = data.local.toENU(c.lat, c.lon); return { E: p.E, N: p.N, z: c.z, h, coordText: c.text }; }
+    return { s: parseChainage(attr(el, ['szelveny', 'szelvény', 'chainage'])), side: num(attr(el, ['oldal', 'eltolas', 'offset']), 0), h };
+  };
+  for (const c of find('culvert')) {
+    data.culverts.push({
+      id: attr(c, ['azonosito', 'azonosító', 'id', 'nev', 'név', 'name'], 'Áteresz'),
+      s: parseChainage(attr(c, ['szelveny', 'szelvény', 'chainage'])),
+      dia: num(attr(c, ['atmero', 'átmérő', 'atmeroMm', 'diameter', 'dn']), 600),
+      len: num(attr(c, ['hossz', 'length']), 10),
+      slope: num(attr(c, ['lejtes', 'lejtés', 'slope']), 0),
+      mat: attr(c, ['anyag', 'material'], '–'),
+      depth: num(attr(c, ['melyseg', 'mélység', 'takaras', 'takarás', 'cover']), 1),
+      skew: num(attr(c, ['ferdeseg', 'ferdeség', 'skew']), 0),
+      side: num(attr(c, ['oldal', 'eltolas', 'offset']), 0),
+      flow: (attr(c, ['folyasirany', 'folyásirány', 'flow'], 'jobbra') || '').toLowerCase().startsWith('b') ? -1 : 1,
+    });
+  }
+  for (const p of find('point')) {
+    data.points.push({ name: attr(p, ['nev', 'név', 'name'], 'Pont'), color: attr(p, ['szin', 'szín', 'color'], '#00e5ff'),
+      desc: attr(p, ['leiras', 'leírás', 'description'], ''), ...geo(p) });
+  }
+  for (const p of find('cp')) data.cps.push({ name: attr(p, ['nev', 'név', 'name', 'azonosito', 'id'], 'Alappont'), isCp: true, ...geo(p) });
+
+  const st = find('stand')[0];
+  data.stand = {
+    s: st ? parseChainage(attr(st, ['szelveny', 'szelvény', 'chainage']), data.road.s0) : data.road.s0,
+    side: st ? num(attr(st, ['oldal', 'offset']), -data.road.width / 2 - 2) : -data.road.width / 2 - 2,
+    eye: st ? num(attr(st, ['magassag', 'magasság', 'height']), 1.5) : 1.5,
+  };
+  if (!r && !data.hasCoords && !data.culverts.length && !data.points.length) throw new Error('Az XML-ben nem találtam <Ut>, <Nyomvonal>, <Atereszcso> vagy <Pont> elemet.');
+  return data;
+}
+
+/* ============================ Nyomvonal-geometria ============================ */
+let DATA = null, AL = [];
+function segIndex(s) { let i = 0; while (i < AL.length - 2 && s > AL[i + 1].s) i++; return i; }
+function posAt(s) { // szelvény -> {E,N,Z}, a végeken lineárisan meghosszabbítva
+  const i = segIndex(s), a = AL[i], b = AL[i + 1], t = (s - a.s) / ((b.s - a.s) || 1);
+  return { E: a.E + (b.E - a.E) * t, N: a.N + (b.N - a.N) * t, Z: a.Z + (b.Z - a.Z) * t };
+}
+function frameAt(s) { // érintő (t) és jobb oldali normális (r)
+  const p = posAt(s - .75), q = posAt(s + .75); let tE = q.E - p.E, tN = q.N - p.N; const l = Math.hypot(tE, tN) || 1;
+  tE /= l; tN /= l; return { t: { E: tE, N: tN }, r: { E: tN, N: -tE } };
+}
+function project(E, N) { // pont -> legközelebbi szelvény, előjeles tengelytávolság (+ jobbra)
+  let best = { d: Infinity, s: AL[0].s, off: 0 };
+  for (let i = 0; i < AL.length - 1; i++) {
+    const a = AL[i], b = AL[i + 1], dE = b.E - a.E, dN = b.N - a.N, L2 = dE * dE + dN * dN || 1;
+    const t = Math.max(0, Math.min(1, ((E - a.E) * dE + (N - a.N) * dN) / L2));
+    const pE = a.E + dE * t, pN = a.N + dN * t, d = Math.hypot(E - pE, N - pN);
+    if (d < best.d) { const L = Math.sqrt(L2); best = { d, s: a.s + (b.s - a.s) * t, off: ((E - pE) * dN - (N - pN) * dE) / L }; }
+  }
+  return best;
+}
+function resolve(o) { // XML elem -> {E, N, y}
+  if (o.E != null) { const pr = project(o.E, o.N); return { E: o.E, N: o.N, y: o.z != null ? o.z + o.h : posAt(pr.s).Z + o.h }; }
+  const p = posAt(o.s), f = frameAt(o.s);
+  return { E: p.E + o.side * f.r.E, N: p.N + o.side * f.r.N, y: p.Z + o.h };
+}
+const V = (E, N, y) => new THREE.Vector3(E, y, -N); // ENU -> Three.js (x = kelet, y = fel, -z = észak)
+
+/* ============================ Three.js alap ============================ */
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0x000000, 0);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.05, 5000);
+camera.rotation.order = 'YXZ';
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 10, 4); scene.add(sun);
+// worldRoot: irány (függőleges tengely körüli forgatás) -> content: a felhasználó helyzete -> model: ENU geometria
+const worldRoot = new THREE.Group(), content = new THREE.Group(), model = new THREE.Group();
+scene.add(worldRoot); worldRoot.add(content); content.add(model);
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+/* ============================ Címkék (sprite) ============================ */
+const LINE_UNIT = 0.034, labels = [];
+function makeLabel(lines, { color = '#ffb300', title = true } = {}) {
+  const pr = 2, fs1 = 26, fs = 22, lh = 32, pad = 12;
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  const font = i => `${i === 0 && title ? 700 : 500} ${i === 0 && title ? fs1 : fs}px system-ui, -apple-system, Roboto, sans-serif`;
+  let w = 0; lines.forEach((t, i) => { g.font = font(i); w = Math.max(w, g.measureText(t).width); });
+  const W = Math.ceil(w + pad * 2 + 6), H = lines.length * lh + pad * 2 - 6;
+  c.width = W * pr; c.height = H * pr; g.scale(pr, pr);
+  g.fillStyle = 'rgba(12,15,20,0.82)';
+  g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, H, 10) : g.rect(0, 0, W, H); g.fill();
+  g.fillStyle = color; g.fillRect(0, 0, 6, H);
+  g.textBaseline = 'middle';
+  lines.forEach((t, i) => { g.font = font(i); g.fillStyle = i === 0 && title ? color : '#f2f4f7'; g.fillText(t, pad + 6, pad + i * lh + lh / 2 - 4); });
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const m = new THREE.SpriteMaterial({ map: tex, sizeAttenuation: false, depthTest: false, depthWrite: false, transparent: true });
+  m.userData.baseOpacity = 1;
+  const sp = new THREE.Sprite(m), k = LINE_UNIT / lh;
+  sp.scale.set(W * k, H * k, 1); sp.center.set(0.5, 0); sp.renderOrder = 10;
+  sp.userData.isLabel = true; sp.userData.baseScale = sp.scale.clone(); labels.push(sp);
+  return sp;
+}
+
+/* ============================ Jelenet felépítése ============================ */
+const pickables = [];
+function mat(color, opacity = 1, extra = {}) {
+  const m = new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: .6, metalness: .1, side: THREE.DoubleSide, ...extra });
+  m.userData.baseOpacity = opacity; return m;
+}
+function basic(color, opacity = 1, extra = {}) {
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, ...extra });
+  m.userData.baseOpacity = opacity; return m;
+}
+function lineMat(color, opacity = 1) { const m = new THREE.LineBasicMaterial({ color, transparent: true, opacity }); m.userData.baseOpacity = opacity; return m; }
+function vline(E, N, y0, y1, color = 0xffffff, op = .8) {
+  return new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(E, N, y0), V(E, N, y1)]), lineMat(color, op));
+}
+function pipeColor(m) {
+  m = (m || '').toLowerCase();
+  if (/acél|acel|steel|horg/.test(m)) return 0xffa726;
+  if (/pvc|\bpe\b|\bpp\b|műanyag|muanyag|kpe/.test(m)) return 0x66bb6a;
+  if (/beton|vb/.test(m)) return 0x4fc3f7;
+  return 0xef5350;
+}
+// Szalag a nyomvonal mentén: [sA, sB] szelvények között, offA..offB tengelytávolságon
+function ribbon(sA, sB, offA, offB, lift, material, step = 2) {
+  const ss = []; for (let s = sA; s < sB; s += step) ss.push(s); ss.push(sB);
+  const pos = [], idx = [];
+  ss.forEach((s, i) => {
+    const p = posAt(s), { r } = frameAt(s), y = p.Z + lift;
+    pos.push(p.E + offA * r.E, y, -(p.N + offA * r.N), p.E + offB * r.E, y, -(p.N + offB * r.N));
+    if (i) { const k = 2 * i; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, material); m.renderOrder = 1; return m;
+}
+function clearGroup(g) {
+  for (const ch of [...g.children]) {
+    g.remove(ch);
+    ch.traverse(o => {
+      o.geometry?.dispose();
+      const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      ms.forEach(m => { m.map?.dispose(); m.dispose(); });
+    });
+  }
+}
+
+function buildScene() {
+  clearGroup(model); pickables.length = 0; labels.length = 0;
+  const R = DATA.road, w = R.width, L = R.s1 - R.s0;
+  const roadInfo = { title: R.name, rows: [['Szakasz', `${fmtCh(R.s0)} – ${fmtCh(R.s1)} (${L.toFixed(0)} m)`], ['Szélesség', `${w} m`], ['Hosszlejtés', DATA.hasCoords ? 'a nyomvonal magasságaiból' : `${R.slope} %`], ['Keresztesés', `${R.cross} %`], ['Burkolat', R.surface]] };
+  const add = (o, info) => { model.add(o); if (info) { o.userData.info = info; pickables.push(o); } return o; };
+
+  if (!R.virtual) {
+    add(ribbon(R.s0, R.s1, -w / 2, w / 2, 0, basic(0x8090a0, .28)), roadInfo);
+    add(ribbon(R.s0, R.s1, w / 2 - .34, w / 2 - .16, .01, basic(0xffffff, .9)));
+    add(ribbon(R.s0, R.s1, -(w / 2 - .16), -(w / 2 - .34), .01, basic(0xffffff, .9)));
+    const dm = basic(0xffd54f, .9);
+    for (let a = R.s0, n = 0; a + 3 <= R.s1 && n < 1500; a += 9, n++) add(ribbon(a, a + 3, -.075, .075, .012, dm, 3));
+    for (const [s, t] of [[R.s0, 'kezdet'], [R.s1, 'vég']]) {
+      const p = posAt(s), lb = makeLabel([`${R.name} – ${t}`, fmtCh(s)], { color: '#ffffff' });
+      lb.position.copy(V(p.E, p.N, p.Z + 1.2)); add(lb, roadInfo);
+    }
+  }
+  // Szelvényjelek
+  const first = Math.ceil(R.s0 / R.step - 1e-9) * R.step, pm = mat(0xff6f00, .95), cm = basic(0xff6f00, .7);
+  for (let s = first, n = 0; s <= R.s1 + 1e-6 && n < 400; s += R.step, n++) {
+    const p = posAt(s), { r } = frameAt(s), o = w / 2 + .6, E = p.E + o * r.E, N = p.N + o * r.N;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 1.1, 10), pm); post.position.copy(V(E, N, p.Z + .55)); add(post);
+    add(ribbon(s - .04, s + .04, -w / 2, w / 2, .015, cm, .08));
+    const lb = makeLabel([fmtCh(s)], { color: '#ff9800' }); lb.position.copy(V(E, N, p.Z + 1.15));
+    add(lb, { title: `Szelvény ${fmtCh(s)}`, rows: [['Út', R.name], ['Jelölésköz', `${R.step} m`]] });
+  }
+  // Átereszcsövek
+  for (const c of DATA.culverts) {
+    const rad = Math.max(.05, c.dia / 2000), p = posAt(c.s), { r } = frameAt(c.s), color = pipeColor(c.mat);
+    const E = p.E + c.side * r.E, N = p.N + c.side * r.N;
+    const info = { title: `Áteresz ${c.id}`, rows: [['Szelvény', fmtCh(c.s)], ['Átmérő', `Ø ${c.dia} mm`], ['Hossz', `${c.len} m`], ['Lejtés', `${c.slope} % (${c.flow > 0 ? 'jobbra' : 'balra'} folyik)`], ['Anyag', c.mat], ['Takarás', `${c.depth} m`], ['Ferdeség', `${c.skew}°`], ['Tengelytől', `${c.side} m`]] };
+    const g = new THREE.Group(); g.position.copy(V(E, N, p.Z - c.depth - rad));
+    g.rotation.y = Math.atan2(r.N, r.E) - c.skew * DEG; // helyi X tengely = a tengelyre merőleges irány (+ ferdeség)
+    const tilt = new THREE.Group(); tilt.rotation.z = -c.flow * Math.atan(c.slope / 100); g.add(tilt);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, c.len, 40, 1, true), mat(color, .85));
+    body.rotation.z = Math.PI / 2; body.userData.info = info; tilt.add(body); pickables.push(body);
+    const wire = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.002, rad * 1.002, c.len, 16, Math.max(2, Math.round(c.len)), true),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: .18 }));
+    wire.material.userData.baseOpacity = .18; wire.rotation.z = Math.PI / 2; tilt.add(wire);
+    for (const sx of [-1, 1]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(rad, Math.max(.025, rad * .09), 10, 40), mat(0xffffff, .95));
+      ring.rotation.y = Math.PI / 2; ring.position.x = sx * c.len / 2; tilt.add(ring);
+    }
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(Math.max(.08, rad * .35), Math.max(.25, rad), 16), mat(0xffffff, .95));
+    arrow.rotation.z = -c.flow * Math.PI / 2; arrow.position.x = c.flow * (c.len / 2 + Math.max(.25, rad) * .7); tilt.add(arrow);
+    model.add(g);
+    add(vline(E, N, p.Z - c.depth, p.Z + 2.3, color, .9));
+    const lb = makeLabel([`Áteresz ${c.id}`, `Szelvény: ${fmtCh(c.s)}`, `Ø ${c.dia} mm · L = ${c.len} m`, `Lejtés: ${c.slope} %`, `Anyag: ${c.mat}`],
+      { color: '#' + color.toString(16).padStart(6, '0') });
+    lb.position.copy(V(E, N, p.Z + 2.35)); add(lb, info);
+  }
+  // Egyéb pontok és illesztőpontok
+  const where = o => o.E != null ? [['Koordináta', o.coordText]] : [['Szelvény', fmtCh(o.s)], ['Tengelytől', `${o.side} m`]];
+  for (const p of DATA.points) {
+    const q = resolve(p), col = new THREE.Color(p.color); p.pos = q;
+    const info = { title: p.name, rows: [...where(p), ['Magasság', p.z != null ? `${p.z} m` : `${p.h} m (felszínhez)`], ...(p.desc ? [['Leírás', p.desc]] : [])] };
+    const pin = new THREE.Mesh(new THREE.ConeGeometry(.25, .6, 16), mat(col, .95)); pin.rotation.x = Math.PI; pin.position.copy(V(q.E, q.N, q.y + .3)); add(pin, info);
+    add(vline(q.E, q.N, q.y, q.y + 1.6, col.getHex(), .8));
+    const lb = makeLabel([p.name, p.E != null ? 'koordinátás pont' : fmtCh(p.s)], { color: '#' + col.getHexString() });
+    lb.position.copy(V(q.E, q.N, q.y + 1.65)); add(lb, info);
+  }
+  const cpm = mat(0xe040fb, .95), cpr = basic(0xe040fb, .9);
+  for (const p of DATA.cps) {
+    const q = resolve(p); p.pos = q;
+    const info = { title: `▲ ${p.name}`, rows: [...where(p), ['Magasság', p.z != null ? `${p.z} m` : `${p.h} m (felszínhez)`], ['Szerep', 'illesztőpont (📌 Illesztés)']] };
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.18, .26, 32), cpr); ring.rotation.x = -Math.PI / 2; ring.position.copy(V(q.E, q.N, q.y + .02)); add(ring);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(.12, .35, 12), cpm); cone.rotation.x = Math.PI; cone.position.copy(V(q.E, q.N, q.y + .2)); add(cone, info);
+    add(vline(q.E, q.N, q.y, q.y + 1.3, 0xe040fb, .9));
+    const lb = makeLabel([`▲ ${p.name}`], { color: '#e040fb' }); lb.position.copy(V(q.E, q.N, q.y + 1.35)); add(lb, info);
+  }
+  applyOpacity();
+}
+
+/* ============================ Állapot: helyzet és irány ============================ */
+const CAL_KEY = 'arSzelveny.calib.v2';
+let calib = {}, headingZero = 0, yawCorr = 0;
+let useGps = true, useCompass = true, regPos = null;           // regPos: illesztéssel meghatározott álláspont
+let demoShift = { E: 0, N: 0 };
+const gps = { fix: false, E: 0, N: 0, acc: 0, lat: 0, lon: 0, watch: null, warnedFar: false };
+let sensorOn = false, compassOK = false, absSeen = false, lastOrient = null, iosOff = null, sensorSince = 0, autoZeroDone = false;
+let started = false;
+const reg = { sel: null, obs: [], prior: null };
+
+function defaults() { const st = DATA.stand; return { s: st.s, side: st.side, fwd: 0, mF: 0, mS: 0, eye: st.eye, yaw: 0, decl: 6, fov: 62, op: 1 }; }
+const posMode = () => regPos ? 'reg' : (DATA.hasCoords && useGps && gps.fix) ? 'gps' : 'manual';
+const headMode = () => (DATA.hasCoords && useCompass && compassOK) ? 'compass' : 'relative';
+const headBase = () => headMode() === 'compass' ? calib.decl * DEG : headingZero;
+const yawTotal = () => headBase() + yawCorr + calib.yaw * DEG;
+
+function userPose() { // a felhasználó (telefon) helye ENU-ban + szemmagasság
+  const mode = posMode(); let E, N;
+  if (mode === 'manual') {
+    const p = posAt(calib.s), { t, r } = frameAt(calib.s);
+    E = p.E + calib.side * r.E + calib.fwd * t.E; N = p.N + calib.side * r.N + calib.fwd * t.N;
+  } else {
+    if (mode === 'reg') { E = regPos.E; N = regPos.N; } else { E = gps.E - demoShift.E; N = gps.N - demoShift.N; }
+    const pr = project(E, N), { t, r } = frameAt(pr.s); // a modell eltolása a tengelyhez képest
+    E -= calib.mF * t.E + calib.mS * r.E; N -= calib.mF * t.N + calib.mS * r.N;
+  }
+  const pr = project(E, N);
+  return { E, N, y: posAt(pr.s).Z + calib.eye, s: pr.s, off: pr.off, dist: pr.d };
+}
+
+/* ============================ Kalibrálás UI ============================ */
+const ROWS = [
+  { k: 's',    modes: ['manual'], label: 'Álláspont szelvény', step: .5, fmt: v => fmtCh(v), range: () => [DATA.road.s0 - 100, DATA.road.s1 + 100] },
+  { k: 'side', modes: ['manual'], label: 'Oldaltávolság a tengelytől (+ jobbra)', step: .1, fmt: v => v.toFixed(1) + ' m', range: () => [-40, 40] },
+  { k: 'fwd',  modes: ['manual'], label: 'Előre / hátra finomítás', step: .1, fmt: v => v.toFixed(1) + ' m', range: () => [-25, 25] },
+  { k: 'mF',   modes: ['gps', 'reg'], label: 'Modell eltolása előre / hátra', step: .1, fmt: v => v.toFixed(1) + ' m', range: () => [-30, 30] },
+  { k: 'mS',   modes: ['gps', 'reg'], label: 'Modell eltolása oldalra (+ jobbra)', step: .1, fmt: v => v.toFixed(1) + ' m', range: () => [-30, 30] },
+  { k: 'eye',  label: 'Telefon magassága a felszín felett', step: .05, fmt: v => v.toFixed(2) + ' m', range: () => [0, 4] },
+  { k: 'yaw',  label: 'Elforgatás (finom irány)', step: .5, fmt: v => v.toFixed(1) + '°', range: () => [-180, 180] },
+  { k: 'decl', head: 'compass', label: 'Mágneses elhajlás (Mo. ≈ +6°)', step: .5, fmt: v => v.toFixed(1) + '°', range: () => [-20, 20] },
+  { k: 'fov',  label: 'Látószög (kamera FOV)', step: 1, fmt: v => v.toFixed(0) + '°', range: () => [30, 100] },
+  { k: 'op',   label: 'Átlátszatlanság', step: .05, fmt: v => Math.round(v * 100) + ' %', range: () => [.15, 1] },
+];
+let uiModeKey = '';
+function buildCalibUI() {
+  const pm = posMode(), hm = headMode(); uiModeKey = pm + hm + DATA.hasCoords;
+  const box = $('calibRows'); box.innerHTML = '';
+  for (const r of ROWS) {
+    if (r.modes && !r.modes.includes(pm)) continue;
+    if (r.head && r.head !== hm) continue;
+    const [mn, mx] = r.range();
+    const row = document.createElement('div'); row.className = 'crow';
+    row.innerHTML = `<label>${r.label}<span id="v_${r.k}"></span></label>
+      <div class="cctl"><button data-d="-1">−</button><input type="range" id="r_${r.k}" min="${mn}" max="${mx}" step="${r.step}"><button data-d="1">+</button></div>`;
+    box.appendChild(row);
+    const inp = row.querySelector('input'); inp.value = calib[r.k];
+    inp.addEventListener('input', () => { calib[r.k] = parseFloat(inp.value); applyCalib(); });
+    row.querySelectorAll('button').forEach(b => {
+      let t; const go = () => { calib[r.k] = Math.min(mx, Math.max(mn, +(calib[r.k] + r.step * b.dataset.d).toFixed(4))); inp.value = calib[r.k]; applyCalib(); };
+      b.addEventListener('pointerdown', e => { e.preventDefault(); go(); t = setTimeout(function rep() { go(); t = setTimeout(rep, 70); }, 400); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => clearTimeout(t)));
+    });
+  }
+  $('btnGps').classList.toggle('hidden', !DATA.hasCoords);
+  $('btnCompass').classList.toggle('hidden', !DATA.hasCoords);
+  $('btnGps').classList.toggle('on', useGps); $('btnGps').textContent = `📍 GPS: ${useGps ? (gps.fix ? 'be' : 'be (nincs jel)') : 'ki'}`;
+  $('btnCompass').classList.toggle('on', useCompass); $('btnCompass').textContent = `🧭 Iránytű: ${useCompass ? (compassOK ? 'be' : 'be (nincs adat)') : 'ki'}`;
+  $('btnDemo').classList.toggle('hidden', !(DATA.hasCoords && gps.fix && useGps && !regPos));
+  $('btnDemo').classList.toggle('on', demoShift.E !== 0 || demoShift.N !== 0);
+  $('btnZero2').classList.toggle('hidden', hm === 'compass');
+  $('btnZero').classList.toggle('hidden', hm === 'compass');
+  applyCalib();
+}
+function applyOpacity() {
+  model.traverse(o => {
+    const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    ms.forEach(m => { if (m.userData.baseOpacity != null) m.opacity = m.userData.baseOpacity * calib.op; });
+  });
+}
+function applyCalib() {
+  if (!DATA) return;
+  if (camera.fov !== calib.fov) { camera.fov = calib.fov; camera.updateProjectionMatrix(); }
+  applyOpacity();
+  for (const r of ROWS) { const v = $('v_' + r.k); if (v) v.textContent = r.fmt(calib[r.k]); }
+  try { localStorage.setItem(CAL_KEY, JSON.stringify({ project: DATA.name, calib })); } catch {}
+}
+function loadCalib() {
+  calib = defaults();
+  try { const sv = JSON.parse(localStorage.getItem(CAL_KEY) || 'null'); if (sv && sv.project === DATA.name) calib = { ...calib, ...sv.calib }; } catch {}
+}
+function setData(data) {
+  DATA = data; AL = data.align;
+  headingZero = 0; yawCorr = 0; regPos = null; demoShift = { E: 0, N: 0 };
+  reg.obs = []; reg.prior = null; reg.sel = (data.cps.length || data.points.length) ? 0 : null; $('regResult').innerHTML = '';
+  if (gps.fix && data.local) { const p = data.local.toENU(gps.lat, gps.lon); gps.E = p.E; gps.N = p.N; } else gps.fix = false;
+  gps.warnedFar = false; autoZeroDone = false;
+  loadCalib(); buildScene(); buildCalibUI(); buildRegUI();
+  if (data.hasCoords && started) startGps();
+  $('xmlName').textContent = `Betöltve: ${data.name} (${data.hasCoords ? 'koordinátás, ' + data.crs : 'relatív'})`;
+}
+
+/* ============================ Kamera, GPS, szenzorok ============================ */
+async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) { toast('Ez a böngésző nem ad hozzáférést a kamerához (HTTPS kell).', 5000); return false; }
+  const tries = [
+    { video: { facingMode: { exact: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
+    { video: { facingMode: { ideal: 'environment' } }, audio: false },
+    { video: true, audio: false },
+  ];
+  for (const c of tries) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(c);
+      const v = $('cam'); v.srcObject = stream; v.setAttribute('playsinline', ''); v.muted = true;
+      await v.play().catch(() => {});
+      return true;
+    } catch (e) {
+      if (e.name === 'NotAllowedError') { toast('A kamera engedélyt elutasítottad. Engedélyezd a böngésző beállításaiban.', 5000); return false; }
+    }
+  }
+  toast('Nem sikerült elindítani a kamerát.', 4000); return false;
+}
+function startGps() {
+  if (gps.watch != null || !navigator.geolocation) return;
+  gps.watch = navigator.geolocation.watchPosition(pos => {
+    const { latitude: lat, longitude: lon, accuracy } = pos.coords;
+    gps.lat = lat; gps.lon = lon; gps.acc = accuracy;
+    if (!DATA?.local) return;
+    const p = DATA.local.toENU(lat, lon);
+    if (!gps.fix) { gps.E = p.E; gps.N = p.N; gps.fix = true; buildCalibUI(); }
+    else { const a = accuracy < 8 ? .35 : .15; gps.E += a * (p.E - gps.E); gps.N += a * (p.N - gps.N); } // simítás
+    if (!gps.warnedFar) {
+      const d = project(gps.E, gps.N).d;
+      if (d > 1000) { gps.warnedFar = true; toast(`A nyomvonal ${(d / 1000).toFixed(1)} km-re van tőled. Kipróbáláshoz: Igazítás → 🧪 Teszt: nyomvonal a helyemre.`, 7000); }
+    }
+  }, err => toast('GPS: ' + (err.code === 1 ? 'a helymeghatározást elutasítottad.' : 'nincs jel (' + err.message + ').'), 5000),
+  { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
+}
+// Android Chrome: abszolút (északhoz kötött) irány
+function onAbs(e) { if (e.alpha == null) return; absSeen = true; markCompass(); lastOrient = { alpha: e.alpha, beta: e.beta, gamma: e.gamma }; markSensor(); }
+// iOS Safari: relatív alpha + webkitCompassHeading -> abszolút alpha
+function onRel(e) {
+  if (absSeen || (e.alpha == null && e.beta == null)) return;
+  let alpha = e.alpha || 0;
+  if (e.webkitCompassHeading != null && e.webkitCompassAccuracy !== -1) {
+    const tgt = (360 - e.webkitCompassHeading - alpha) * DEG;
+    if (iosOff == null) iosOff = { c: Math.cos(tgt), s: Math.sin(tgt) };
+    else { iosOff.c = iosOff.c * .95 + Math.cos(tgt) * .05; iosOff.s = iosOff.s * .95 + Math.sin(tgt) * .05; }
+    markCompass();
+  } else if (e.absolute === true) markCompass();
+  if (iosOff) alpha += Math.atan2(iosOff.s, iosOff.c) / DEG;
+  lastOrient = { alpha, beta: e.beta, gamma: e.gamma }; markSensor();
+}
+function markSensor() { if (!sensorOn) { sensorOn = true; sensorSince = performance.now(); } }
+function markCompass() { if (!compassOK) { compassOK = true; if (DATA) setTimeout(buildCalibUI, 0); } }
+
+// DeviceOrientation -> kamera kvaternió (Three.js DeviceOrientationControls logika)
+const _e = new THREE.Euler(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(-Math.sqrt(.5), 0, 0, Math.sqrt(.5)), _z = new THREE.Vector3(0, 0, 1);
+const targetQ = new THREE.Quaternion();
+const screenAngle = () => (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+function orientToQuat(o, q) {
+  _e.set((o.beta || 0) * DEG, (o.alpha || 0) * DEG, -(o.gamma || 0) * DEG, 'YXZ');
+  q.setFromEuler(_e); q.multiply(_q1); q.multiply(_q0.setFromAxisAngle(_z, -screenAngle() * DEG));
+}
+const camBearing = () => { const v = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); return { b: Math.atan2(v.x, -v.z), h: Math.hypot(v.x, v.z) }; };
+function zeroHeading(silent) {
+  const cb = camBearing();
+  if (cb.h < .15) { if (!silent) toast('Tartsd a telefont kicsit függőlegesebben, és próbáld újra.'); return false; }
+  const s = userPose().s, { t } = frameAt(s);
+  headingZero = wrapPi(Math.atan2(t.E, t.N) - cb.b - calib.yaw * DEG); yawCorr = 0;
+  if (!silent) toast('Irány beállítva: a szelvényezés iránya most előre mutat.');
+  return true;
+}
+
+/* ============================ Illesztés ismert pontokra ============================ */
+const candidates = () => [...DATA.cps, ...DATA.points];
+function buildRegUI() {
+  const box = $('cpList'); box.innerHTML = '';
+  const cands = candidates();
+  if (!cands.length) box.innerHTML = '<div class="hint">Az XML-ben nincs &lt;Alappont&gt; vagy &lt;Pont&gt; elem, amire illeszteni lehetne.</div>';
+  cands.forEach((p, i) => {
+    const n = reg.obs.filter(o => o.cp === p).length;
+    const b = document.createElement('button'); if (reg.sel === i) b.className = 'sel';
+    b.innerHTML = `${p.isCp ? '▲' : '●'} ${esc(p.name)} ${n ? `<small>✓${n}</small>` : ''}`;
+    b.onclick = () => { reg.sel = i; buildRegUI(); };
+    box.appendChild(b);
+  });
+}
+function addObservation(sx, sy) {
+  const cands = candidates(), cp = cands[reg.sel];
+  if (!cp) { toast('Előbb válassz egy pontot a listából.'); return; }
+  ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  const d = ray.ray.direction;
+  if (Math.hypot(d.x, d.z) < .1) { toast('Túl meredek irány, nézz kevésbé lefelé vagy felfelé.'); return; }
+  if (!reg.prior) { // az illesztés előtti állapot a kiegyenlítés kiinduló (a priori) értéke
+    const u = userPose(), pm = posMode();
+    reg.prior = { E: u.E, N: u.N, th: yawTotal(), sp: pm === 'gps' ? Math.max(3, gps.acc || 5) : pm === 'reg' ? 3 : 8,
+      sth: (headMode() === 'compass' ? 20 : 35) * DEG, mode: pm, mF: calib.mF, mS: calib.mS };
+  }
+  reg.obs.push({ cp, b: Math.atan2(d.x, -d.z), pitch: Math.asin(Math.max(-1, Math.min(1, d.y))) });
+  solveRegistration();
+  const next = cands.findIndex(p => !reg.obs.some(o => o.cp === p)); // következő, még nem mért pont
+  if (next >= 0) reg.sel = next;
+  buildRegUI();
+}
+function solve3(H, g) { // 3x3 lineáris egyenletrendszer (Gauss–Jordan)
+  const M = H.map((r, i) => [...r, g[i]]);
+  for (let c = 0; c < 3; c++) {
+    let p = c; for (let r = c + 1; r < 3; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]]; if (Math.abs(M[c][c]) < 1e-12) return null;
+    for (let r = 0; r < 3; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 4; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return [M[0][3] / M[0][0], M[1][3] / M[1][1], M[2][3] / M[2][2]];
+}
+// Kiegyenlítés (Gauss–Newton): ismeretlen az álláspont (E, N) és az irány (θ).
+// Mérések: a pontok iránya a kameraképen; a priori: a GPS / kézi hely és az iránytű / relatív irány a pontosságukkal súlyozva.
+function solveRegistration() {
+  const pr = reg.prior, obs = reg.obs; if (!pr || !obs.length) return;
+  const sb = .7 * DEG;
+  let E = pr.E, N = pr.N, th = pr.th;
+  for (let it = 0; it < 20; it++) {
+    const H = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], g = [0, 0, 0];
+    const acc = (J, r, w) => { for (let i = 0; i < 3; i++) { g[i] += w * J[i] * r; for (let j = 0; j < 3; j++) H[i][j] += w * J[i] * J[j]; } };
+    for (const o of obs) {
+      const dE = o.cp.pos.E - E, dN = o.cp.pos.N - N, D2 = dE * dE + dN * dN; if (D2 < .25) continue;
+      acc([-dN / D2, dE / D2, -1], wrapPi(Math.atan2(dE, dN) - o.b - th), 1 / (sb * sb));
+    }
+    acc([1, 0, 0], E - pr.E, 1 / (pr.sp * pr.sp)); acc([0, 1, 0], N - pr.N, 1 / (pr.sp * pr.sp)); acc([0, 0, 1], wrapPi(th - pr.th), 1 / (pr.sth * pr.sth));
+    const dx = solve3(H, g.map(v => -v)); if (!dx) break;
+    E += dx[0]; N += dx[1]; th += dx[2];
+    if (Math.hypot(dx[0], dx[1]) < 1e-4 && Math.abs(dx[2]) < 1e-6) break;
+  }
+  const distinct = new Set(obs.map(o => o.cp)).size;
+  // Alkalmazás: 1 pont -> csak az irány; 2+ pont -> irány és hely
+  if (distinct >= 2) { regPos = { E, N }; calib.mF = 0; calib.mS = 0; }
+  else { // egy pontnál a hely marad, az irányt úgy állítjuk, hogy a pont a jelenlegi helyről nézve fedésbe kerüljön
+    regPos = null; if (pr.mode !== 'manual') { calib.mF = pr.mF; calib.mS = pr.mS; }
+    let c = 0, s = 0; for (const o of obs) { const a = Math.atan2(o.cp.pos.E - pr.E, o.cp.pos.N - pr.N) - o.b; c += Math.cos(a); s += Math.sin(a); }
+    th = Math.atan2(s, c); E = pr.E; N = pr.N;
+  }
+  yawCorr = wrapPi(th - headBase() - calib.yaw * DEG);
+  const res = obs.map(o => { const dE = o.cp.pos.E - E, dN = o.cp.pos.N - N, D = Math.hypot(dE, dN), r = wrapPi(Math.atan2(dE, dN) - o.b - th); return { o, D, deg: r / DEG, m: D * Math.sin(r) }; });
+  const rms = Math.sqrt(res.reduce((a, r) => a + r.deg * r.deg, 0) / res.length);
+  const moved = Math.hypot(E - pr.E, N - pr.N), dth = wrapPi(th - pr.th) / DEG;
+  // Szemmagasság a függőleges szögekből (közeli, egybehangzó pontok esetén)
+  let eyeMsg = '';
+  if (distinct >= 2) {
+    const ests = res.filter(r => r.D > 2 && r.D < 60).map(r => ({ y: r.o.cp.pos.y - r.D * Math.tan(r.o.pitch), w: 1 / (r.D * r.D) }));
+    if (ests.length >= 2) {
+      const W = ests.reduce((a, e) => a + e.w, 0), yy = ests.reduce((a, e) => a + e.w * e.y, 0) / W;
+      const sd = Math.sqrt(ests.reduce((a, e) => a + e.w * (e.y - yy) ** 2, 0) / W);
+      const eye = yy - posAt(project(E, N).s).Z;
+      if (sd < .5 && eye > .3 && eye < 3.5) { calib.eye = +eye.toFixed(2); eyeMsg = `<br>Telefon magassága a pontokból: ${calib.eye} m.`; }
+    }
+  }
+  buildCalibUI();
+  const quality = rms < .5 ? 'kiváló' : rms < 1.5 ? 'jó' : rms < 3 ? 'közepes' : 'gyenge, ellenőrizd a pontokat';
+  $('regResult').innerHTML = `<b>${distinct} pont, ${obs.length} mérés</b> · ${distinct >= 2 ? 'irány és hely javítva' : 'irány javítva (a helyhez még 1–2 pont kell)'}<br>` +
+    `Irányjavítás: ${dth >= 0 ? '+' : ''}${dth.toFixed(1)}° · helyjavítás: ${moved.toFixed(1)} m · maradék eltérés: ${rms.toFixed(2)}° (${quality})` + eyeMsg +
+    '<br>' + res.map(r => `${esc(r.o.cp.name)}: ${r.deg.toFixed(2)}° ≈ ${Math.abs(r.m).toFixed(2)} m (${r.D.toFixed(0)} m-re)`).join('<br>');
+  toast(distinct >= 2 ? 'Illesztve: irány és hely pontosítva.' : 'Irány pontosítva. Egy újabb ponttal a hely is javul.');
+}
+function clearRegistration() {
+  if (reg.prior && reg.prior.mode !== 'manual') { calib.mF = reg.prior.mF; calib.mS = reg.prior.mS; }
+  reg.obs = []; reg.prior = null; regPos = null; yawCorr = 0;
+  $('regResult').innerHTML = ''; buildRegUI(); buildCalibUI();
+}
+
+/* ============================ Érintés ============================ */
+let drag = null, yaw = 0, pitch = 0;
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }; });
+canvas.addEventListener('pointermove', e => {
+  if (!drag || sensorOn) return;
+  yaw += (e.clientX - drag.x) * .004; pitch = Math.max(-1.4, Math.min(1.4, pitch + (e.clientY - drag.y) * .004));
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+canvas.addEventListener('pointerup', e => {
+  if (drag && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 10) {
+    if (!$('reg').classList.contains('hidden')) addObservation(e.clientX, e.clientY); else pick(e.clientX, e.clientY);
+  }
+  drag = null;
+});
+function pick(x, y) {
+  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObjects(pickables, false).filter(h => h.object.visible);
+  const hit = hits.find(h => h.object.userData.isLabel) || hits[0];
+  if (!hit) { $('info').classList.add('hidden'); return; }
+  const inf = hit.object.userData.info;
+  $('info').innerHTML = `<button class="x" id="infoX">✕</button><h4>${esc(inf.title)}</h4><table>${inf.rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`;
+  $('info').classList.remove('hidden');
+  $('infoX').onclick = () => $('info').classList.add('hidden');
+}
+
+/* ============================ Állapotsor ============================ */
+let lastStatus = 0;
+function updateStatus(u) {
+  const pm = posMode(), hm = headMode();
+  const pos = pm === 'gps' ? `<span class="ok">GPS ±${gps.acc.toFixed(0)} m</span>${demoShift.E || demoShift.N ? ' <span class="warn">(teszt-eltolás)</span>' : ''}`
+    : pm === 'reg' ? '<span class="cp">illesztett</span>' : (DATA.hasCoords && useGps ? '<span class="warn">kézi (GPS-re vár)</span>' : 'kézi');
+  const head = !sensorOn ? '<span class="warn">nincs szenzor, húzd az ujjad</span>' : hm === 'compass' ? '<span class="ok">iránytű</span>' : 'relatív';
+  const off = u.off >= 0 ? `${u.off.toFixed(1)} m jobbra` : `${(-u.off).toFixed(1)} m balra`;
+  $('status').innerHTML = `<b>${esc(DATA.name)}</b><br>Szelvény: <b>${fmtCh(u.s)}</b> · tengelytől ${off}${u.dist > 200 ? ` <span class="warn">(${(u.dist / 1000).toFixed(1)} km)</span>` : ''}` +
+    `<br>Hely: ${pos} · Irány: ${head}${reg.obs.length ? ' · <span class="cp">illesztve</span>' : ''}`;
+}
+
+/* ============================ Renderelés ============================ */
+const _wp = new THREE.Vector3();
+let wasSensor = false;
+renderer.setAnimationLoop(t => {
+  if (!DATA) return;
+  if (sensorOn && lastOrient) {
+    orientToQuat(lastOrient, targetQ);
+    if (!wasSensor) { camera.quaternion.copy(targetQ); wasSensor = true; }
+    else camera.quaternion.slerp(targetQ, .35); // simítás a remegés ellen
+    // Relatív iránynál indulás után automatikusan a szelvényezés iránya lesz az "előre"
+    if (!autoZeroDone && performance.now() - sensorSince > 1200) { autoZeroDone = true; if (headMode() === 'relative') zeroHeading(true); }
+  } else camera.rotation.set(pitch, yaw, 0, 'YXZ');
+
+  if (posMode() + headMode() + DATA.hasCoords !== uiModeKey) buildCalibUI();
+  worldRoot.rotation.y = yawTotal();
+  const u = userPose();
+  content.position.set(-u.E, -u.y, u.N);
+  if (t - lastStatus > 300) { lastStatus = t; updateStatus(u); }
+
+  for (const l of labels) { // távoli címkék kisebbek, nagyon távoliak rejtve
+    l.getWorldPosition(_wp); const d = _wp.length();
+    l.visible = d < 250;
+    const f = Math.min(1, Math.max(.6, 18 / Math.max(d, 1)));
+    l.scale.set(l.userData.baseScale.x * f, l.userData.baseScale.y * f, 1);
+  }
+  renderer.render(scene, camera);
+});
+
+/* ============================ UI események ============================ */
+async function startAR() {
+  const btn = $('btnStart'); btn.disabled = true; btn.textContent = 'Indítás…';
+  // iOS 13+: a szenzorengedélyt közvetlenül a gombnyomásban kell kérni, minden await előtt
+  let permP = Promise.resolve('granted');
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function')
+      permP = DeviceOrientationEvent.requestPermission().catch(() => 'denied');
+  } catch { permP = Promise.resolve('denied'); }
+  started = true;
+  if (DATA.hasCoords) startGps();
+  const [perm] = await Promise.all([permP, startCamera()]);
+  if (perm === 'granted') {
+    addEventListener('deviceorientationabsolute', onAbs, true);
+    addEventListener('deviceorientation', onRel, true);
+  } else toast('Mozgásérzékelő engedély nélkül: húzd az ujjad a körbenézéshez.', 4500);
+  $('start').classList.add('hidden');
+  ['hud', 'toolbar', 'reticle'].forEach(id => $(id).classList.remove('hidden'));
+  btn.disabled = false; btn.textContent = '▶ AR indítása';
+}
+function togglePanel(id) {
+  for (const p of ['calib', 'reg']) { const show = p === id && $(p).classList.contains('hidden'); $(p).classList.toggle('hidden', !show); }
+  $('btnCalib').classList.toggle('on', !$('calib').classList.contains('hidden'));
+  $('btnReg').classList.toggle('on', !$('reg').classList.contains('hidden'));
+  $('reticle').classList.toggle('cp', !$('reg').classList.contains('hidden'));
+  $('info').classList.add('hidden');
+}
+$('btnStart').addEventListener('click', startAR);
+$('btnCalib').addEventListener('click', () => togglePanel('calib'));
+$('btnReg').addEventListener('click', () => togglePanel('reg'));
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => togglePanel(null)));
+$('btnZero').addEventListener('click', () => zeroHeading());
+$('btnZero2').addEventListener('click', () => zeroHeading());
+$('btnFlip').addEventListener('click', () => { calib.yaw = calib.yaw > 0 ? calib.yaw - 180 : calib.yaw + 180; buildCalibUI(); });
+$('btnReset').addEventListener('click', () => { calib = defaults(); demoShift = { E: 0, N: 0 }; clearRegistration(); toast('Igazítás visszaállítva.'); });
+$('btnGps').addEventListener('click', () => { useGps = !useGps; if (useGps) startGps(); buildCalibUI(); });
+$('btnCompass').addEventListener('click', () => { useCompass = !useCompass; if (!useCompass) zeroHeading(true); buildCalibUI(); });
+$('btnDemo').addEventListener('click', () => {
+  if (demoShift.E || demoShift.N) { demoShift = { E: 0, N: 0 }; toast('Teszt-eltolás kikapcsolva: valódi GPS-hely.'); }
+  else { const q = resolve({ s: DATA.stand.s, side: DATA.stand.side, h: 0 }); demoShift = { E: gps.E - q.E, N: gps.N - q.N }; toast('Teszt: a nyomvonalat a helyedre toltam (az álláspont-szelvényre). Az irány valódi marad.', 5000); }
+  buildCalibUI();
+});
+$('btnAim').addEventListener('click', () => addObservation(innerWidth / 2, innerHeight / 2));
+$('btnUndo').addEventListener('click', () => { reg.obs.pop(); if (reg.obs.length) { solveRegistration(); buildRegUI(); } else clearRegistration(); });
+$('btnRegClear').addEventListener('click', () => { clearRegistration(); toast('Illesztés törölve.'); });
+for (const id of ['btnLoad1', 'btnLoad2']) $(id).addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = parseXml(await f.text()); setData(d);
+    toast(`Betöltve: ${d.hasCoords ? 'koordinátás nyomvonal, ' : ''}${d.culverts.length} áteresz, ${d.points.length} pont, ${d.cps.length} alappont.`, 4000);
+  } catch (err) { toast(err.message, 6000); }
+  e.target.value = '';
+});
+$('sampleSel').addEventListener('change', () => { try { setData(parseXml($($('sampleSel').value).textContent)); } catch (e) { toast(e.message, 6000); } });
+$('btnSample').addEventListener('click', () => {
+  const id = $('sampleSel').value;
+  const blob = new Blob([$(id).textContent.trim() + '\n'], { type: 'application/xml' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = id === 'sampleEov' ? 'minta-eov.xml' : 'minta-relativ.xml'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+if (!window.isSecureContext) $('secWarn').classList.remove('hidden');
+
+try { setData(parseXml($('sampleRel').textContent)); } catch (e) { toast(e.message, 6000); }
+</script>
+</body>
+</html>
